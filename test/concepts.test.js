@@ -1,0 +1,66 @@
+import assert from "node:assert/strict";
+import { createServer } from "node:http";
+import { test } from "node:test";
+import { conceptsRoute } from "../api/concepts.js";
+import { localConcepts, palettes, styles } from "../lib/concepts.js";
+import { logoSvg } from "../lib/logo.js";
+
+const brief = "A bicycle repair service that comes to the customer.";
+
+test("every style generates three unique concepts and another unused batch", () => {
+  for (const style of styles) {
+    for (const entry of [brief, "A new direction for building useful things together"]) {
+      const first = localConcepts(entry, style);
+      const second = localConcepts(entry, style, 1, first.map(({ name }) => name));
+      assert.equal(new Set([...first, ...second].map(({ name }) => name)).size, 6);
+      assert.ok(first.every(({ name, note }) => name.length <= 32 && note.length > 0));
+    }
+  }
+});
+
+test("SVG escapes custom lettering and can omit its background", () => {
+  const logo = { name: 'A & B <Studio>', mark: "orbit" };
+  const opaque = logoSvg(logo, palettes[0], "Minimal");
+  const clear = logoSvg(logo, palettes[0], "Minimal", true);
+  assert.match(opaque, /A &amp; B &lt;Studio&gt;/);
+  assert.ok(opaque.includes(palettes[0].paper));
+  assert.ok(!clear.includes(palettes[0].paper));
+});
+
+async function withServer(handler, callback) {
+  const server = createServer(handler);
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  try {
+    return await callback("http://127.0.0.1:" + server.address().port);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+}
+
+test("route advertises local-only mode and validates the optional provider request", async (t) => {
+  await withServer(conceptsRoute(() => ""), async (origin) => {
+    assert.deepEqual(await (await fetch(origin)).json(), { aiAvailable: false });
+    assert.equal((await fetch(origin, { method: "POST" })).status, 503);
+  });
+
+  const realFetch = globalThis.fetch;
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    if (!String(url).startsWith("https://api.groq.com/")) return realFetch(url, options);
+    const request = JSON.parse(options.body);
+    assert.equal(request.response_format.json_schema.strict, true);
+    return Response.json({ choices: [{ message: { content: JSON.stringify({
+      concepts: localConcepts(brief, "Bold"),
+    }) } }] });
+  });
+  await withServer(conceptsRoute(() => "unit-test-only"), async (origin) => {
+    const submit = (body) => fetch(origin, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    assert.equal((await submit({ brief: "", style: "Bold", excluded: [] })).status, 400);
+    const response = await submit({ brief, style: "Bold", excluded: [] });
+    assert.equal(response.status, 200);
+    assert.equal((await response.json()).concepts.length, 3);
+  });
+});

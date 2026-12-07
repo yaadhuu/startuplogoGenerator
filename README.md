@@ -1,41 +1,31 @@
-<h1 align="center">🚀 Startup Name + Logo Generator</h1>
+# Ozilly
 
-<p align="center">
-  <img src="https://img.shields.io/badge/AI%20Powered-Yes-blueviolet?style=for-the-badge"/>
-  <img src="https://img.shields.io/badge/Frontend-React-informational?style=for-the-badge"/>
-  <img src="https://img.shields.io/badge/Image%20Gen-OpenJourney%20%7C%20HuggingFace-orange?style=for-the-badge"/>
-</p>
+Ozilly turns a short startup brief into three editable name and logo concepts. Pick a style and palette, compare concepts, and download a 960 × 640 SVG or 1440 × 960 PNG with an optional transparent background. Shortlisted concepts stay in the current browser.
 
-<p align="center">
-  <em>Create quirky, memorable, and unique startup names with matching logos—instantly. Built for hackathons, founders, and branding enthusiasts 🧠✨</em>
-</p>
+## Run locally
 
----
+Use Node.js 22.
 
-## 🌟 Features
+```sh
+npm ci
+npm run dev
+```
 
-- 🧠 **AI-generated startup names** with creative brand vibes
-- 🖼️ **AI logo generation** using HuggingFace OpenJourney
-- 🎨 Minimal UI for easy user flow
-- 🚀 Built in under 24 hours during a hackathon
-- 🛠️ Backend-free (client-side prototype)
+```sh
+npm test
+npm run build
+```
 
----
+The core workflow generates concepts locally in the browser and renders SVG logo marks from built-in shapes. It works without an API key.
 
-## 🔗 Live Preview (Coming Soon)
+### Optional Groq naming
 
-> This project is still under refinement. You can run it locally using the steps below.
+Copy `.env.example` to `.env` locally, or set the server-side `GROQ_API_KEY` environment variable in Vercel. This enables the optional **Use Groq for naming** control. Only briefs explicitly generated in that mode are sent to Groq. Logo marks still render locally. If the provider fails or returns incomplete results, the app offers local concepts in the same workflow.
 
----
+Use a fresh server-side key. Credentials from the old prototype should be revoked in the provider console.
 
-## 🛠️ Tech Stack
+## Deploy
 
-| Tool | Usage |
-|------|-------|
-| ⚛️ React | Frontend development |
-| 🎨 CSS | Styling |
-| 🤖 HuggingFace + OpenJourney | AI logo generation |
-| 🧰 Vite | Dev environment |
-| 🧪 prompt-based naming | AI-enhanced brand creation |
+Vercel builds the Vite site with `npm run build`, serves `dist`, and provides `/api/concepts` for optional AI naming. No environment variables are required for the core app.
 
-
+The earlier Streamlit demo history stays in the repository for reference. It is excluded from deployment and is separate from the browser shortlist.
