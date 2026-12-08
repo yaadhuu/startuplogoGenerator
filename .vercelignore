@@ -1,0 +1,5 @@
+prompts_and_results.json
+.env*
+node_modules/
+dist/
+.impeccable/
