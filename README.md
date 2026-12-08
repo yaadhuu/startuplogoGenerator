@@ -1,6 +1,14 @@
 # Ozilly
 
-Ozilly turns a short startup brief into three editable name and logo concepts. Pick a style and palette, compare concepts, and download a 960 × 640 SVG or 1440 × 960 PNG with an optional transparent background. Shortlisted concepts stay in the current browser.
+Ozilly turns a startup brief into three editable name and logo concepts. Compare concepts, edit the name and palette, save a browser shortlist, and export a 960 × 640 SVG or 1440 × 960 PNG with an optional transparent background.
+
+## Generation modes
+
+- **Instant concepts** uses built-in naming and mark templates. It requires no model download or API key.
+- **Browser AI** runs [SmolLM2-135M-Instruct](https://huggingface.co/HuggingFaceTB/SmolLM2-135M-Instruct) through [wllama](https://github.com/ngxson/wllama). The first use downloads about 105 MB of [quantized model weights](https://huggingface.co/bartowski/SmolLM2-135M-Instruct-GGUF). The brief stays in the browser. The LLM generates names and vector-mark parameters, which Ozilly validates and renders into editable SVG. Devices without the required WebAssembly support can still use Instant mode.
+- **Hosted AI** appears when a fresh server-side `GROQ_API_KEY` is configured. In this mode only, Ozilly sends the brief to Groq for structured names and vector-mark parameters. Copy `.env.example` to `.env` locally, or set the environment variable in Vercel.
+
+Generation falls back to Instant concepts if an AI request fails or returns too few valid results. Any valid AI concepts are retained and the fallback is disclosed in the UI. The previous prototype's exposed credential should be revoked in the provider console.
 
 ## Run locally
 
@@ -16,16 +24,8 @@ npm test
 npm run build
 ```
 
-The core workflow generates concepts locally in the browser and renders SVG logo marks from built-in shapes. It works without an API key.
-
-### Optional Groq naming
-
-Copy `.env.example` to `.env` locally, or set the server-side `GROQ_API_KEY` environment variable in Vercel. This enables the optional **Use Groq for naming** control. Only briefs explicitly generated in that mode are sent to Groq. Logo marks still render locally. If the provider fails or returns incomplete results, the app offers local concepts in the same workflow.
-
-Use a fresh server-side key. Credentials from the old prototype should be revoked in the provider console.
-
 ## Deploy
 
-Vercel builds the Vite site with `npm run build`, serves `dist`, and provides `/api/concepts` for optional AI naming. No environment variables are required for the core app.
+Vercel builds the Vite site with `npm run build`, serves `dist`, and provides `/api/concepts` for optionally configured Groq. Browser AI and Instant mode require no environment variables. The model weights are downloaded by the browser and are excluded from the application bundle.
 
-The earlier Streamlit demo history stays in the repository for reference. It is excluded from deployment and is separate from the browser shortlist.
+The earlier Streamlit demo history stays in the repository for reference and is excluded from deployment.

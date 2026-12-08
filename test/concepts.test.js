@@ -3,6 +3,7 @@ import { createServer } from "node:http";
 import { test } from "node:test";
 import { conceptsRoute } from "../api/concepts.js";
 import { localConcepts, palettes, styles } from "../lib/concepts.js";
+import { cleanArt, drawArt, readGeneratedConcepts, readBrowserConcepts } from "../lib/generative.js";
 import { logoSvg } from "../lib/logo.js";
 
 const brief = "A bicycle repair service that comes to the customer.";
@@ -49,7 +50,7 @@ test("route advertises local-only mode and validates the optional provider reque
     const request = JSON.parse(options.body);
     assert.equal(request.response_format.json_schema.strict, true);
     return Response.json({ choices: [{ message: { content: JSON.stringify({
-      concepts: localConcepts(brief, "Bold"),
+      concepts: localConcepts(brief, "Bold").map((concept) => ({ ...concept, art: { motif: "ring", layout: "radial", copies: 3, angle: 18 } })),
     }) } }] });
   });
   await withServer(conceptsRoute(() => "unit-test-only"), async (origin) => {
@@ -63,4 +64,29 @@ test("route advertises local-only mode and validates the optional provider reque
     assert.equal(response.status, 200);
     assert.equal((await response.json()).concepts.length, 3);
   });
+});
+
+test("generated art renders only bounded decorative geometry", () => {
+  const art = { motif: "diamond", layout: "stack", copies: 4, angle: 18 };
+  assert.match(drawArt(art), /translate\(\d+ \d+\) rotate\(18\)/);
+  assert.equal((drawArt(art).match(/<g /g) ?? []).length, 4);
+  assert.equal(cleanArt({ ...art, copies: 99 }), null);
+  assert.equal(drawArt({ ...art, motif: "<script>" }), "");
+  const base = { name: "Fieldnote", note: "A folded diamond.", mark: "spark", art };
+  const data = JSON.stringify({ concepts: [base, base, { ...base, name: "Other", art: { ...art, angle: -5 } }] });
+  assert.equal(readGeneratedConcepts(data, []).length, 1);
+});
+
+test("browser model rows retain only unique names and valid layout parameters", () => {
+  const modelOutput = [
+    "Crumbsmith|arc|stack|3|25",
+    "Crumbsmith|diamond|row|4|30",
+    "Oven Lane|ring|radial|4|00",
+    "Kneadly|petal|row|2|95",
+    "Breadwell|spark|radial|5|15",
+  ].join("\n");
+  const result = readBrowserConcepts(modelOutput, ["Oven Lane"]);
+  assert.deepEqual(result.map(({ name }) => name), ["Crumbsmith", "Breadwell"]);
+  assert.equal(result[0].art.angle, 25);
+  assert.equal(result[0].art.layout, "stack");
 });

@@ -4,6 +4,7 @@ import {
   RotateCcw, Sparkles, Trash2,
 } from "lucide-react";
 import { cleanConcept, localConcepts, palettes, styles } from "../lib/concepts.js";
+import { cleanArt } from "../lib/generative.js";
 import { logoImage, logoSvg } from "../lib/logo.js";
 
 const storageKey = "ozilly:shortlist:v1";
@@ -30,7 +31,7 @@ function readShortlist() {
 }
 
 function savedId(item) {
-  return JSON.stringify([item.concept.name, item.concept.mark, item.style, item.paletteId, item.transparent]);
+  return JSON.stringify([item.concept.name, item.concept.mark, cleanArt(item.concept.art), item.style, item.paletteId, item.transparent]);
 }
 
 function saveFile(blob, name) {
@@ -72,13 +73,15 @@ export default function App() {
   const [shortlist, setShortlist] = useState(readShortlist);
   const [showSaved, setShowSaved] = useState(false);
   const [providerAvailable, setProviderAvailable] = useState(false);
-  const [useAi, setUseAi] = useState(false);
+  const [mode, setMode] = useState("instant");
+  const [downloadProgress, setDownloadProgress] = useState(null);
   const [pending, setPending] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [storageFailed, setStorageFailed] = useState(false);
   const exampleIndex = useRef(0);
+  const running = useRef(null);
   const usage = useRef({ key: "", count: 0, names: [] });
   const resultsHeading = useRef(null);
   const shortlistHeading = useRef(null);
@@ -112,7 +115,7 @@ export default function App() {
 
   async function generate(event) {
     event.preventDefault();
-    if (pending) return;
+    if (running.current) return;
     const trimmed = brief.trim();
     if (trimmed.length < 12) {
       setError("Add at least 12 characters so the name can reflect your business.");
@@ -120,33 +123,58 @@ export default function App() {
     }
     setError("");
     setMessage("");
+    const request = new AbortController();
+    running.current = request;
     setPending(true);
+    setDownloadProgress(mode === "browser" ? 0 : null);
     const key = JSON.stringify([trimmed.toLowerCase(), style]);
     if (usage.current.key !== key) usage.current = { key, count: 0, names: [] };
     const { count, names } = usage.current;
-    let concepts;
+    let concepts = [];
     let source = "local";
     try {
-      if (useAi && providerAvailable) {
+      if (mode === "browser") {
+        const { browserConcepts } = await import("./browserAi.js");
+        concepts = await browserConcepts(trimmed, style, names, {
+          signal: AbortSignal.any([request.signal, AbortSignal.timeout(270000)]),
+          progress: setDownloadProgress,
+        });
+        source = "browser";
+      } else if (mode === "groq" && providerAvailable) {
         const response = await fetch("/api/concepts", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ brief: trimmed, style, excluded: names.slice(-24) }),
-          signal: AbortSignal.timeout(16000),
+          signal: AbortSignal.any([request.signal, AbortSignal.timeout(16000)]),
         });
         if (!response.ok) throw new Error("AI unavailable");
         const data = await response.json();
-        concepts = data.concepts.map(cleanConcept).filter(Boolean);
-        if (concepts.length !== 3) throw new Error("Incomplete concepts");
-        source = "ai";
-      } else {
-        concepts = localConcepts(trimmed, style, count, names);
+        concepts = data.concepts.flatMap((item) => {
+          const concept = cleanConcept(item);
+          const art = cleanArt(item?.art);
+          return concept && art ? [{ ...concept, art }] : [];
+        });
+        source = "groq";
       }
+      request.signal.throwIfAborted();
     } catch {
-      concepts = localConcepts(trimmed, style, count, names);
-      setMessage("AI naming is unavailable. These three concepts were generated on this device.");
+      if (request.signal.aborted) {
+        setMessage("Generation canceled.");
+        return;
+      }
     } finally {
+      running.current = null;
       setPending(false);
+      setDownloadProgress(null);
+    }
+
+    if (concepts.length < 3) {
+      const local = localConcepts(trimmed, style, count, [...names, ...concepts.map(({ name }) => name)]);
+      if (mode !== "instant") setMessage(concepts.length
+        ? "AI returned fewer than three valid concepts. The remaining concepts were generated in Instant mode."
+        : "AI generation couldn’t finish. These three concepts were generated in Instant mode.");
+      if (!concepts.length) source = "local";
+      concepts = [...concepts, ...local].slice(0, 3);
     }
     usage.current = { key, count: count + 1, names: [...names, ...concepts.map(({ name }) => name)].slice(-24) };
     setResult({ concepts, brief: trimmed, source });
@@ -263,21 +291,32 @@ export default function App() {
                   onClick={() => setStyle(option)}>{option}</button>)}
               </div>
             </fieldset>
-            {providerAvailable && <label className="checkbox">
-              <input type="checkbox" checked={useAi} disabled={pending} onChange={(event) => setUseAi(event.target.checked)} />
-              Use Groq for naming
-            </label>}
+            <label className="mode-label" htmlFor="generation-mode">Generation mode
+              <select id="generation-mode" value={mode} disabled={pending} onChange={(event) => setMode(event.target.value)}>
+                <option value="instant">Instant concepts</option>
+                <option value="browser">Browser AI · SmolLM2</option>
+                {providerAvailable && <option value="groq">Hosted AI · Groq</option>}
+              </select>
+            </label>
+            {mode === "browser" && <p className="mode-note">The first run downloads about 105 MB. Your brief stays on this device.</p>}
+            {mode === "groq" && <p className="mode-note">Your brief is sent to Groq to generate names and logo artwork.</p>}
             <button className="button primary generate" disabled={pending} type="submit">
               {result?.brief === brief.trim() ? <RotateCcw size={17} aria-hidden="true" /> : <Sparkles size={17} aria-hidden="true" />}
-              {pending ? "Generating…" : result?.brief === brief.trim() ? "Generate more" : "Generate concepts"}
+              {pending ? (Number.isInteger(downloadProgress) ? "Downloading model…" : "Generating…") :
+                result?.brief === brief.trim() ? "Generate more" : "Generate concepts"}
             </button>
+            {pending && <div className="generation-status">
+              {Number.isInteger(downloadProgress) && <progress value={downloadProgress} max="100" aria-label="Model download progress" />}
+              <button type="button" className="text-button" onClick={() => running.current?.abort()}>Cancel</button>
+            </div>}
           </form>
 
           <section className="panel result-panel" aria-labelledby="result-title" aria-busy={pending}>
             <div className="result-head">
               <div>
                 <h2 id="result-title" ref={resultsHeading} tabIndex={-1}>{displayTitle}</h2>
-                {result?.source === "ai" && <p>Names by Groq. Logo marks rendered in Ozilly.</p>}
+                {concept.art && result.source === "browser" && <p>Name and mark generated on this device.</p>}
+                {concept.art && result.source === "groq" && <p>Name and mark generated with Groq.</p>}
               </div>
               <button className="button secondary save" aria-pressed={isSaved} onClick={toggleSaved}>
                 {isSaved ? <Check size={16} aria-hidden="true" /> : <Bookmark size={16} aria-hidden="true" />}
