@@ -1,6 +1,6 @@
 import { Wllama } from "@wllama/wllama";
 import wasm from "@wllama/wllama/esm/wasm/wllama.wasm?url";
-import { browserNames, browserPrompt, browserGrammar, readBrowserConcepts } from "../lib/generative.js";
+import { browserOptions, browserPrompt, browserGrammar, readBrowserConcepts } from "../lib/generative.js";
 
 const modelUrl = "https://huggingface.co/bartowski/SmolLM2-135M-Instruct-GGUF/resolve/09816acd5d99df7be770d85ea30822623dab342c/SmolLM2-135M-Instruct-Q4_K_M.gguf";
 let loadedModel;
@@ -27,11 +27,11 @@ export async function browserConcepts(brief, style, excluded, { signal, progress
   }
   signal.throwIfAborted();
   progress(null);
-  const candidates = browserNames(brief, style, round, excluded);
+  const candidates = browserOptions(brief, style, round, excluded);
   const response = await loadedModel.createCompletion({
     prompt: browserPrompt(brief, style, candidates),
     grammar: browserGrammar,
-    max_tokens: 65,
+    max_tokens: 8,
     temperature: 0.7,
     abortSignal: signal,
   });

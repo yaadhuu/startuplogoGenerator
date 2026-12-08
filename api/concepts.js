@@ -1,4 +1,4 @@
-import { styles } from "../lib/concepts.js";
+import { localConcepts, styles } from "../lib/concepts.js";
 import { brandMessages, brandResponseFormat, readGeneratedConcepts } from "../lib/generative.js";
 
 class InputError extends Error {}
@@ -46,6 +46,7 @@ export function conceptsRoute(getKey) {
       return send(400, { error: "Use a brief of 12–500 characters and a valid logo style." });
     }
 
+    const directions = localConcepts(brief.trim(), style, 0, excluded);
     try {
       const result = await fetch("https://api.groq.com/openai/v1/chat/completions", {
         method: "POST",
@@ -55,13 +56,13 @@ export function conceptsRoute(getKey) {
           model: "openai/gpt-oss-20b",
           max_completion_tokens: 1300,
           reasoning_effort: "low",
-          messages: brandMessages(brief.trim(), style, excluded),
+          messages: brandMessages(brief.trim(), style, excluded, directions),
           response_format: brandResponseFormat,
         }),
       });
       if (!result.ok) return send(502, { error: "AI naming is temporarily unavailable." });
       const envelope = await result.json();
-      const concepts = readGeneratedConcepts(envelope.choices?.[0]?.message?.content, excluded);
+      const concepts = readGeneratedConcepts(envelope.choices?.[0]?.message?.content, excluded, directions);
       if (concepts.length < 3) return send(502, { error: "AI naming returned incomplete concepts." });
       return send(200, { concepts });
     } catch {
