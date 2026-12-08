@@ -1,11 +1,11 @@
 import { Wllama } from "@wllama/wllama";
 import wasm from "@wllama/wllama/esm/wasm/wllama.wasm?url";
-import { browserPrompt, browserGrammar, readBrowserConcepts } from "../lib/generative.js";
+import { browserNames, browserPrompt, browserGrammar, readBrowserConcepts } from "../lib/generative.js";
 
 const modelUrl = "https://huggingface.co/bartowski/SmolLM2-135M-Instruct-GGUF/resolve/09816acd5d99df7be770d85ea30822623dab342c/SmolLM2-135M-Instruct-Q4_K_M.gguf";
 let loadedModel;
 
-export async function browserConcepts(brief, style, excluded, { signal, progress }) {
+export async function browserConcepts(brief, style, excluded, { signal, progress, round = 0 }) {
   signal.throwIfAborted();
   if (!loadedModel) {
     const model = new Wllama({ default: wasm }, { logger: { debug() {}, log() {}, warn() {}, error() {} } });
@@ -27,18 +27,14 @@ export async function browserConcepts(brief, style, excluded, { signal, progress
   }
   signal.throwIfAborted();
   progress(null);
-  const ideas = [];
-  for (let pass = 0; pass < 2 && ideas.length < 3; pass++) {
-    const used = [...excluded, ...ideas.map(({ name }) => name)];
-    const response = await loadedModel.createCompletion({
-      prompt: browserPrompt(brief, style, used),
-      grammar: browserGrammar,
-      max_tokens: 110,
-      temperature: pass ? 0.9 : 0.72,
-      abortSignal: signal,
-    });
-    signal.throwIfAborted();
-    ideas.push(...readBrowserConcepts(response.choices[0]?.text ?? "", used));
-  }
-  return ideas.slice(0, 3);
+  const candidates = browserNames(brief, style, round, excluded);
+  const response = await loadedModel.createCompletion({
+    prompt: browserPrompt(brief, style, candidates),
+    grammar: browserGrammar,
+    max_tokens: 65,
+    temperature: 0.7,
+    abortSignal: signal,
+  });
+  signal.throwIfAborted();
+  return readBrowserConcepts(response.choices[0]?.text ?? "", candidates);
 }

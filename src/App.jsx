@@ -138,6 +138,7 @@ export default function App() {
         concepts = await browserConcepts(trimmed, style, names, {
           signal: AbortSignal.any([request.signal, AbortSignal.timeout(270000)]),
           progress: setDownloadProgress,
+          round: count,
         });
         source = "browser";
       } else if (mode === "groq" && providerAvailable) {
@@ -315,7 +316,7 @@ export default function App() {
             <div className="result-head">
               <div>
                 <h2 id="result-title" ref={resultsHeading} tabIndex={-1}>{displayTitle}</h2>
-                {concept.art && result.source === "browser" && <p>Name and mark generated on this device.</p>}
+                {concept.art && result.source === "browser" && <p>AI selected the name and generated the mark on this device.</p>}
                 {concept.art && result.source === "groq" && <p>Name and mark generated with Groq.</p>}
               </div>
               <button className="button secondary save" aria-pressed={isSaved} onClick={toggleSaved}>

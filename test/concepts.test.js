@@ -77,16 +77,12 @@ test("generated art renders only bounded decorative geometry", () => {
   assert.equal(readGeneratedConcepts(data, []).length, 1);
 });
 
-test("browser model rows retain only unique names and valid layout parameters", () => {
-  const modelOutput = [
-    "Crumbsmith|arc|stack|3|25",
-    "Crumbsmith|diamond|row|4|30",
-    "Oven Lane|ring|radial|4|00",
-    "Kneadly|petal|row|2|95",
-    "Breadwell|spark|radial|5|15",
-  ].join("\n");
-  const result = readBrowserConcepts(modelOutput, ["Oven Lane"]);
-  assert.deepEqual(result.map(({ name }) => name), ["Crumbsmith", "Breadwell"]);
+test("browser designs use different available names and vector arrangements", () => {
+  const options = ["Crumbsmith", "Oven Lane", "Breadwell"];
+  const modelOutput = ["1|arc|3|25", "1|ring|4|00", "3|spark|5|15"].join("\n");
+  const result = readBrowserConcepts(modelOutput, options);
+  assert.deepEqual(result.map(({ name }) => name), options);
+  assert.deepEqual(result.map(({ art }) => art.layout), ["radial", "row", "stack"]);
   assert.equal(result[0].art.angle, 25);
-  assert.equal(result[0].art.layout, "stack");
+  assert.equal(readBrowserConcepts("1|ring|4|95", options).length, 0);
 });
